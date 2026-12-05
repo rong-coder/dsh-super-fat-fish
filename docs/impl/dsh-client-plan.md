@@ -4,6 +4,12 @@
 
 基线为插件仓库 `784bf44` 和 [my-superagent `c40b88b`](https://github.com/rong-coder/my-superagent/tree/c40b88b)。三个 bundle 均能加载，三个 Host 入口目前都是空的 `apply()`。下文标为“新增”的接口需要随实施提交；里程碑按实际联通的两端验收。
 
+## DSH 版本
+
+首版固定使用 `@deepseek-ai/dsh@0.2.2-rc.5` 和 `@deepseek-ai/cordis@4.1.0`。开发和验收均使用这版 CLI，运行 `dsh --version` 应输出 `0.2.2-rc.5`。三个 bundle 的 `engines.dsh` 都声明这个精确版本。本文引用的 DSH 接口以 [上游提交 `9c2670d`](https://github.com/deepseek-ai/deepseek-harness/tree/9c2670d3bce5275e0d1610272958121af87787bb) 为准。
+
+M1 在固定版本的真实 Web profile 验证两项功能：从 Persona 页调用 Host 的 `getStatus()`，以及在两个目录各放一个内容不同的 `note.txt`，选定一个工作区后关闭网页，通过设备连接调用 DSH 的 `read` 并核对正文。以后升级 DSH 时，先用候选版本复跑这两项验收，通过后再同步更新三个包、锁文件和这里的源码链接。
+
 ## 三个包各做什么
 
 | 包 | 在哪里运行 | 实现内容 |
@@ -16,7 +22,7 @@
 
 ## 1. 把设备接入 Node Manager
 
-1. 在现有 DSH 0.2.x Web profile 中开发。从本仓库根目录执行 `npm ci`、`npm run build`；再依次执行 `dsh plugin --profile <已有Web配置名> add ./packages/daemon`、`add ./packages/adapter`、`add ./packages/frontend`（后三次均使用相同的 `dsh plugin --profile …` 前缀）。启动该 profile，确认三个 bundle 按依赖加载。开发和验收可直接使用本地包。[DSH 本地安装说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)
+1. 使用上述固定版本的 Web profile 开发。从本仓库根目录执行 `npm ci`、`npm run build`；再依次执行 `dsh plugin --profile <已有Web配置名> add ./packages/daemon`、`add ./packages/adapter`、`add ./packages/frontend`（后三次均使用相同的 `dsh plugin --profile …` 前缀）。启动该 profile，确认三个 bundle 按依赖加载。开发和验收可直接使用本地包。[DSH 本地安装说明](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/docs/user/develop/basic/publish.md)
 2. 部署方将设备入口的 WSS 根路径转发到 Node Manager 的 8081/WS。管理接口留在 Compose 内网。中央管理员调用 `POST /v1/admin/node-pairings`，携带管理 Bearer 和 JSON。**按当前实现**，三包联调用的请求示例为 `{"label":"我的电脑","ownerRef":"personal","profile":"full","scopes":["persona.turn.start","persona.turn.events","tool.call"]}`。中央返回 `{url,peerId,token,expiresAt}`；邀请一次有效，当前有效期为十分钟。下节新增的操作需先加入 Registry 允许列表，再签发包含相应 scopes 的邀请或更新已配对节点。
 3. 用户在「Persona → 连接设备」导入邀请；无界面模式从本机邀请文件导入。daemon 在 Host 的持久数据目录生成或载入 Ed25519 私钥，固定邀请中的中央 Peer ID，通过 WSS、Noise、Yamux 建联。按现有 DeviceClient 的次序先 heartbeat，未配对时通过 `/my-superagent/node/pair/1` 提交 token，再用 heartbeat 取得真实 `nodeId` 和本次 `generation`。成功后保留私钥、中央地址、Peer ID、nodeId，丢弃一次性 token。浏览器只显示设备标签、节点 ID 和状态。
 4. 在 daemon 包中移植中央当前的设备客户端、身份与帧编解码所需的最小源码，记录上游提交和许可，并锁定兼容的 libp2p 依赖；两个仓库独立安装。设备每 15 秒心跳，重连复用设备身份，以新 generation 为准。启动失败或卸载后新建 DeviceClient 实例；同一身份只保留一个活动连接。恢复连接后挂好反向处理器，再同步工具。
@@ -44,7 +50,7 @@
 
 采用**每台设备一个中央 MCP 服务条目**。设备始终主动连中央；Tool Manager 通过 Node Manager 的这条连接发现和调用设备工具。首版只增加 Node Manager 内的 MCP 接口，复用 Tool Manager 现成的 Streamable HTTP 客户端、目录同步和审批。下列 MCP 路由、设备目录同步操作及其业务参数均为本计划新增；现有反向 `tool.call` 只提供传输。
 
-1. **在设备上选择。** adapter 在安装版本的 DSH 工具作用域中列出可用工具。用户在「设备工具」页勾选要提供的工具及本地工作区；无界面的 Host 从同一份 profile 配置读取。首次可只导出一个读取验收目录文本的工具。adapter 为每项保存稳定名称、说明、JSON Schema 与本地调用绑定；只导出能在该 Host 构造完整执行上下文的工具。实际执行走 DSH 已有工具运行流程，保留其工作区、取消信号和权限行为。首个里程碑固定 DSH 0.2.x 的具体版本，核实工具枚举、执行和浏览器到 Host 的 API 签名。[DSH 工具接口](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/tools.md)
+1. **在设备上选择。** adapter 在安装版本的 DSH 工具作用域中列出可用工具。用户在「设备工具」页勾选要提供的工具及本地工作区；无界面的 Host 从同一份 profile 配置读取。首次可只导出一个读取验收目录文本的工具。adapter 为每项保存稳定名称、说明、JSON Schema 与本地调用绑定；只导出能在该 Host 构造完整执行上下文的工具。实际执行走 DSH 已有工具运行流程，保留其工作区、取消信号和权限行为。在此版本的 Native 配置中，adapter 用 `ctx.tools.schemas(agent)` 列出工具，并用 `ctx.tools.executable(name, agent)` 筛出可以执行的项。调用时向 `ctx.tools.execute({ agent, calls, signal })` 传入同一工作区的本地 Agent。内置 `read` 的文件参数名为 `file_path`。[DSH 工具接口](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/docs/subsystems/tools.md)
 2. **通知中央。** 设备处理器就绪后，daemon 发送新增 RPC `tools.sync {revision}`。revision 取稳定清单的内容摘要。此 scope 只授予提供工具的 daemon/full 节点，同一节点应同时有 `tool.call`。Node Manager 从已认证连接取得 nodeId；首次上线、清单变更和重连时同步。用户最后取消全部工具也要同步空清单。页面显示中央实际确认的数量、版本或失败原因。
 3. **登记服务并发现工具。** Node Manager 为该节点构造 `serverKey=dsh-<nodeId>`；在 Compose 内调用 Tool Manager 的 `PUT /v1/mcp-servers/{serverKey}`，配置为 `{"transport":"streamable-http","url":"http://node-manager:8080/v1/nodes/<nodeId>/mcp","credentialRef":"env:NODE_TOOL_TOKEN"}`，再调用 `POST /v1/mcp-servers/{serverKey}/sync`。相同配置复用当前 revision。中央为该保留前缀及 token 引用绑定固定路径和服务身份，给 Tool Manager 接入相应凭据。设备不能指定登记 URL。Tool Manager 经过 MCP 初始化和 `tools/list`，将发现的条目写入 Settings Registry；整次同步成功才向设备确认。
 4. **发现与调用共用设备连接。** 在 Node Manager 的管理监听器新增上述 MCP HTTP 路由，校验 Tool Manager 身份。网关在中央回应 MCP 初始化、通知及 ping；读取目录和执行工具分别转为 `reverse(nodeId,{id,operation:"tool.call",params})`。这与现有 `POST /v1/nodes/{nodeId}/requests` 使用同一个 reverse 实现。浏览器和设备均无需访问此内网 HTTP 端口。adapter 的两个请求契约如下。
