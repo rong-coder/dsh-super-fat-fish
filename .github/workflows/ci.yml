@@ -30,3 +30,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - name: Verify pinned DSH CLI
+        run: |
+          dsh_version=$(node -p "require('./packages/daemon/package.json').engines.dsh")
+          npm install --global "@deepseek-ai/dsh@$dsh_version"
+          test "$(dsh --version)" = "$dsh_version"

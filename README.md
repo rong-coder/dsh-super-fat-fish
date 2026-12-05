@@ -28,6 +28,8 @@ npm run clean
 
 ## 安装到 DSH
 
+开发和验收使用 `@deepseek-ai/dsh@0.2.2-rc.5`。运行 `dsh --version` 可确认当前版本。
+
 发布到 npm 后：
 
 ```bash
