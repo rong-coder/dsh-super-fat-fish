@@ -8,6 +8,7 @@ import { multiaddr } from '@multiformats/multiaddr'
 import type { Connection, PrivateKey, Stream } from '@libp2p/interface'
 import { HEARTBEAT, PAIR, RPC, id, object, one, send } from './protocol.js'
 import { readResponses } from './responses.js'
+import type { DeviceHandler } from './service.js'
 
 export interface CentralAddress {
   url: string
@@ -24,12 +25,6 @@ export interface DeviceSession {
   nodeId: string
   generation: string
 }
-
-export type DeviceHandler = (
-  operation: string,
-  params: Record<string, unknown>,
-  signal: AbortSignal,
-) => Promise<unknown>
 
 export class RpcError extends Error {
   constructor(readonly code: number) {
@@ -51,7 +46,12 @@ export function centralAddress(value: Record<string, unknown>): CentralAddress {
 
 export function parseInvitation(input: string): Invitation {
   if (typeof input !== 'string' || input.length > 16_384) throw new Error('Invalid invitation.')
-  const value = object(JSON.parse(input))
+  let value: Record<string, unknown>
+  try {
+    value = object(JSON.parse(input))
+  } catch {
+    throw new Error('Paste the JSON invitation issued by your central administrator.')
+  }
   const address = centralAddress(value)
   if (typeof value.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.token) ||
       typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt)) {

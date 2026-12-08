@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { centralAddress, DeviceClient, parseInvitation, RpcError } from './connection.js'
-import type { CentralAddress, DeviceHandler } from './connection.js'
+import type { CentralAddress } from './connection.js'
+import type { Device, DeviceHandler, DeviceStatus } from './service.js'
 import { identity } from './identity.js'
 import { id, object } from './protocol.js'
 import { loadJson, saveJson } from './storage.js'
@@ -12,14 +13,7 @@ interface Binding extends CentralAddress {
   label?: string
 }
 
-export interface DeviceStatus {
-  state: 'unpaired' | 'connecting' | 'online' | 'offline'
-  nodeId?: string
-  label?: string
-  error?: string
-}
-
-export class DeviceService {
+export class DeviceService implements Device {
   private readonly lifetime = new AbortController()
   private client: DeviceClient | undefined
   private binding: Binding | undefined
@@ -98,6 +92,18 @@ export class DeviceService {
       if (frame.terminal === true && Object.hasOwn(frame, 'result')) return frame.result
     }
     throw new Error('Central did not return a result.')
+  }
+
+  readState(key: string): Promise<unknown> {
+    return loadJson(join(this.dataDirectory, 'state', id(key) + '.json'))
+  }
+
+  writeState(key: string, value: unknown): Promise<void> {
+    return saveJson(join(this.dataDirectory, 'state', id(key) + '.json'), value)
+  }
+
+  removeState(key: string): Promise<void> {
+    return rm(join(this.dataDirectory, 'state', id(key) + '.json'), { force: true })
   }
 
   async stop(): Promise<void> {

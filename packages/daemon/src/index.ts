@@ -2,7 +2,8 @@ import { isAbsolute, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { DeviceService } from './device.js'
 
-export { DeviceService, type DeviceStatus } from './device.js'
+export { DeviceService } from './device.js'
+export type { DeviceStatus } from './service.js'
 export { RpcError } from './connection.js'
 export { loadJson, saveJson } from './storage.js'
 

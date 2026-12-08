@@ -19,7 +19,10 @@
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
-    "./src/*": "./src/*"
+    "./src/*": "./src/*",
+    "./types": {
+      "types": "./src/service.d.ts"
+    }
   },
   "files": [
     "lib",

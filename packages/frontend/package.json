@@ -23,11 +23,7 @@
     "./src/*": "./src/*"
   },
   "files": [
-    "lib/index.js",
-    "lib/index.js.map",
-    "lib/index.d.ts",
-    "lib/index.d.ts.map",
-    "lib/client.js",
+    "lib",
     "cordis.patch.yml",
     "locale/*.json",
     "src"
@@ -38,7 +34,15 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ],
+      "external": [
+        "react"
+      ]
     }
   },
   "engines": {
@@ -50,7 +54,8 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "dsh-super-fat-fish-daemon": "0.1.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/client.js', 'lib/client.js')\"",
