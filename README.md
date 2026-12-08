@@ -1,43 +1,40 @@
 # dsh-super-fat-fish
 
-DeepSeek Harness (DSH) 插件 monorepo，包含远端 daemon、执行适配层与前端三个包。
+在 DeepSeek Harness 的 Web 页面里使用中央 Persona，并把选定设备上的 DSH 工具提供给中央调用。关闭浏览器后，仍可通过常驻的 DSH Host 调用工具。
 
-## 包
+| Bundle | 用途 |
+| --- | --- |
+| `dsh-super-fat-fish-daemon` | 管理设备身份、配对、长连接和心跳 |
+| `dsh-super-fat-fish-adapter` | 将选定工作区的原生 DSH `read` 导出为 `read_note` |
+| `dsh-super-fat-fish-frontend` | 在 DSH Web 中提供 Persona 页面、设备配对和工具选择 |
 
-| 包名 | 目录 | 说明 |
-| --- | --- | --- |
-| dsh-super-fat-fish-daemon | packages/daemon | 常驻 daemon 插件 |
-| dsh-super-fat-fish-adapter | packages/adapter | 远端执行适配插件 |
-| dsh-super-fat-fish-frontend | packages/frontend | 前端插件 |
+## 本地安装
 
-每个包都是可安装的 DSH bundle：`package.json` 声明 `dsh.bundle.patch`，`cordis.patch.yml` 向 profile 插入一个插件行。
+使用 Node.js 24.22.3+ 或 26.13.1+，以及 DeepSeek Harness `0.2.2-rc.5`。从仓库根目录运行以下命令。这里的 `web` 是目标 DSH profile 的名称。
 
-## 开发
+```sh
+npm ci
+npm run build
+dsh --version
+dsh plugin --profile web add ./packages/daemon
+dsh plugin --profile web add ./packages/adapter
+dsh plugin --profile web add ./packages/frontend
+dsh --profile web
+```
 
-要求 Node.js 24.22.3+ 或 26.13.1+（与 DSH 一致）。
+1. 从中央管理员取得当前有效的 WSS 邀请。在 DSH Web 的 **Persona** 页面粘贴邀请并连接。
+2. 使用 DSH 的 **Workspaces** 注册一个本地目录。在 **Persona → 设备工具** 勾选 `read_note`，选择该工作区并保存。
+3. 中央确认工具目录后，向 Persona 发送读取 `note.txt` 的消息，在原轮次中处理审批。只提供工具的设备可以关闭浏览器，保持 Host 运行。
 
-```bash
-npm install
+只聊天的设备安装 daemon 和 frontend。只提供工具的设备安装 daemon 和 adapter，可用本机 profile 配置导入邀请和指定工作区。中央部署要求和当前验收结果见 [联调说明](docs/impl/dsh-client-integration.md)。
+
+## 开发验证
+
+```sh
+npm ci
 npm run typecheck
 npm run build
 npm test
-npm run clean
 ```
 
-构建产物输出到各包的 `lib/`。
-
-## 安装到 DSH
-
-开发和验收使用 `@deepseek-ai/dsh@0.2.2-rc.5`。运行 `dsh --version` 可确认当前版本。
-
-发布到 npm 后：
-
-```bash
-dsh plugin --profile <name> add dsh-super-fat-fish-daemon
-dsh plugin --profile <name> add dsh-super-fat-fish-adapter
-dsh plugin --profile <name> add dsh-super-fat-fish-frontend
-```
-
-## 文档
-
-`docs/dsh-docs/` 是 DeepSeek Harness 开发文档的本地快照，仅供本地参考；它被 gitignore，不进入仓库。
+实施计划和里程碑见 [DSH 用户端实施计划](docs/impl/dsh-client-plan.md)。

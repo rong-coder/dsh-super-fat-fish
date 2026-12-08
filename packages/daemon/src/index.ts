@@ -4,8 +4,6 @@ import { DeviceService } from './device.js'
 
 export { DeviceService } from './device.js'
 export type { DeviceStatus } from './service.js'
-export { RpcError } from './connection.js'
-export { loadJson, saveJson } from './storage.js'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

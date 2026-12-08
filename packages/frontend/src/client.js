@@ -28,11 +28,20 @@ window.__ModuleLoader__.load({
         const [startingOver, setStartingOver] = useState(0)
         const subscriptions = useRef(new Map())
         const cursor = useRef(0)
+        const loadedSession = useRef()
+        const currentTurns = useRef(turns)
         const loadingHistory = useRef(false)
+        currentTurns.current = turns
         const view = useRef()
 
         function updateTurn(turnId, update) {
-          setTurns(items => ({ ...items, [turnId]: { ...items[turnId], ...update } }))
+          setTurns(items => {
+            const previous = items[turnId]
+            if (terminal(previous?.status) && update.status && !terminal(update.status)) return items
+            const turn = { ...previous, ...update }
+            if (terminal(turn.status)) turn.disconnected = false
+            return { ...items, [turnId]: turn }
+          })
         }
 
         async function syncHistory(signal) {
@@ -52,6 +61,19 @@ window.__ModuleLoader__.load({
           } finally {
             loadingHistory.current = false
           }
+        }
+
+        function adoptSession(id) {
+          if (typeof id !== 'string') return
+          if (loadedSession.current && loadedSession.current !== id) {
+            for (const stream of subscriptions.current.values()) stream.abort()
+            subscriptions.current.clear()
+            cursor.current = 0
+            setHistory([])
+            setTurns({})
+          }
+          loadedSession.current = id
+          setSessionId(id)
         }
 
         function observe(turnId, snapshots) {
@@ -75,21 +97,35 @@ window.__ModuleLoader__.load({
           const interval = snapshots && setInterval(poll, 2500)
           if (snapshots) void poll()
           void (async () => {
-            let answer = ''
             try {
-              const response = await request({ action: 'events', turnId }, signal)
-              for await (const event of readLines(response)) {
-                if (event.error) throw new Error(event.error)
-                if (typeof event.delta === 'string') answer += event.delta
-                if (typeof event.answer === 'string') answer = event.answer
-                updateTurn(turnId, { ...event, ...(answer ? { answer } : {}) })
-                if (terminal(event.status)) {
-                  ended = true
-                  if (snapshots) await syncHistory(signal).catch(() => {})
+              for (let attempt = 0; attempt < 2 && !ended; attempt++) {
+                let answer = ''
+                try {
+                  const response = await request({ action: 'events', turnId }, signal)
+                  for await (const event of readLines(response)) {
+                    if (event.error) throw new Error(event.error)
+                    if (event.disconnected) break
+                    if (typeof event.delta === 'string') answer += event.delta
+                    if (typeof event.answer === 'string') answer = event.answer
+                    updateTurn(turnId, { ...event, ...(answer ? { answer } : {}), disconnected: false })
+                    if (terminal(event.status)) {
+                      ended = true
+                      if (snapshots) await syncHistory(signal).catch(() => {})
+                    }
+                  }
+                } catch {
+                  if (signal.aborted) return
+                }
+                if (ended || signal.aborted || !snapshots || attempt > 0) break
+                try {
+                  const snapshot = await call({ action: 'turn', turnId }, signal)
+                  updateTurn(turnId, snapshot)
+                  await syncHistory(signal)
+                  ended = terminal(snapshot.status)
+                } catch {
+                  break
                 }
               }
-              if (!ended && !signal.aborted) updateTurn(turnId, { disconnected: true })
-            } catch {
               if (!ended && !signal.aborted) updateTurn(turnId, { disconnected: true })
             } finally {
               if (interval) clearInterval(interval)
@@ -118,7 +154,7 @@ window.__ModuleLoader__.load({
             try {
               const session = await call({ action: 'session' }, signal)
               setLimited(false)
-              setSessionId(session.sessionId)
+              adoptSession(session.sessionId)
               const ids = new Set([
                 session.activeTurnId,
                 ...(session.pendingTurnIds ?? []),
@@ -130,6 +166,9 @@ window.__ModuleLoader__.load({
               if (signal.aborted) return
               if ([400, 403, 404].includes(err.centralCode)) {
                 setLimited(true)
+                for (const [id, turn] of Object.entries(currentTurns.current)) {
+                  if (!terminal(turn.status)) observe(id, false)
+                }
               } else setError(err.message)
             }
           })()
@@ -161,7 +200,9 @@ window.__ModuleLoader__.load({
         async function send(event) {
           event?.preventDefault()
           if (sending || device.state !== 'online' || (!pending && !draft.trim())) return
-          const message = pending ?? { text: draft, requestId: crypto.randomUUID(), sessionId }
+          const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+            byte => byte.toString(16).padStart(2, '0')).join('')
+          const message = pending ?? { text: draft, requestId: requestId(), sessionId }
           setPending(message)
           try { sessionStorage.setItem(draftKey, JSON.stringify(message)) } catch {}
           setSending(true)
@@ -169,7 +210,7 @@ window.__ModuleLoader__.load({
           try {
             const turn = await call({ action: 'send', ...message })
             if (!turn.turnId) throw new Error(t('Central did not confirm the message.', '中央未确认消息。'))
-            setSessionId(turn.sessionId ?? message.sessionId)
+            adoptSession(turn.sessionId ?? message.sessionId)
             updateTurn(turn.turnId, { ...turn, input: message.text })
             if (terminal(turn.status) && !limited) void syncHistory().catch(() => {})
             observe(turn.turnId, !limited)
@@ -221,7 +262,7 @@ window.__ModuleLoader__.load({
           limited && device.state === 'online' && h('p', { className: 'sff-notice' },
             t('Central session details are unavailable. New messages and live replies are still available.',
               '中央会话详情暂不可用，仍可发送新消息并接收实时回复。')),
-          h(DeviceTools),
+          device.toolsAvailable && h(DeviceTools),
           h('div', { ref: view, className: 'sff-transcript', role: 'log', 'aria-label': t('Conversation', '对话') },
             ...history.map(row => {
               const text = historyText(row)
@@ -244,8 +285,8 @@ window.__ModuleLoader__.load({
                 ),
                 active && !limited && approvals.map(({ callId, approval }) => h('div', { className: 'sff-approval', key: callId },
                   h('strong', null, t('Tool approval', '工具审批')),
-                  h('div', null, [approval.device?.label ?? approval.device?.nodeId ?? approval.nodeId,
-                    approval.tool?.displayName ?? approval.tool?.name ?? approval.tool?.id].filter(Boolean).join(' · ')),
+                  h('div', null, [approval.device?.label ?? approval.device?.nodeId ?? approval.nodeId
+                    ?? approval.tool?.serverKey?.replace(/^dsh-/, ''), approval.tool?.displayName ?? approval.tool?.name ?? approval.tool?.id].filter(Boolean).join(' · ')),
                   h('pre', null, typeof approval.summary === 'string' ? approval.summary
                     : JSON.stringify(approval.arguments ?? approval.args ?? {}, null, 2).slice(0, 2000)),
                   ...['approve', 'deny'].map(decision => h('button', {
@@ -261,8 +302,16 @@ window.__ModuleLoader__.load({
             h('textarea', { 'aria-label': t('Message Persona', '给 Persona 发消息'),
               placeholder: t('Message Persona', '给 Persona 发消息'), value: pending ? '' : draft,
               maxLength: 100000, onChange: event => setDraft(event.target.value), disabled: !!pending }),
-            h('button', { type: 'submit', disabled: sending || (!pending && !draft.trim()) },
-              sending ? t('Sending…', '发送中…') : pending ? t('Retry send', '重试发送') : t('Send', '发送')),
+            h('div', { className: 'sff-send-controls' },
+              h('button', { type: 'submit', disabled: sending || (!pending && !draft.trim()) },
+                sending ? t('Sending…', '发送中…') : pending ? t('Retry send', '重试发送') : t('Send', '发送')),
+              pending && !sending && h('button', { type: 'button', onClick: () => {
+                setPending(undefined)
+                setDraft('')
+                setError('')
+                try { sessionStorage.removeItem(draftKey) } catch {}
+              } }, t('Clear pending message', '清除待确认消息')),
+            ),
           ),
         )
       }
@@ -445,6 +494,7 @@ const styles = `
 .sff-approval button + button { margin-left:8px; }
 .sff-compose { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; flex-shrink:0; align-items:end; }
 .sff-compose button { min-height:44px; }
+.sff-send-controls { display:flex; gap:8px; flex-wrap:wrap; }
 .sff-tools summary { cursor:pointer; }
 .sff-tools form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:8px; }
 .sff-tools select { max-width:min(400px,60vw); color:inherit; background:Canvas; font:inherit; }

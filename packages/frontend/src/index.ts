@@ -40,7 +40,7 @@ export function createHandler(device: Device, tools?: () => ToolControls | undef
       const body = await request.text()
       if (Buffer.byteLength(body) > 640_000) throw new RequestError(413, 'Request is too large.')
       const input = record(JSON.parse(body))
-      if (input.action === 'status') return json(device.getStatus())
+      if (input.action === 'status') return json({ ...device.getStatus(), toolsAvailable: !!tools?.() })
       if (input.action === 'pair') {
         if (typeof input.invitation !== 'string') throw new RequestError(400, 'Enter your pairing invitation.')
         try {
