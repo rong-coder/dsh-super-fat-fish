@@ -14,7 +14,7 @@ dsh plugin --profile <name> add dsh-super-fat-fish-frontend
 
 ## 兼容性
 
-- DSH `>=0.2.0 <0.3.0`
+- DSH `0.2.2-rc.5`
 - Node.js `^24.22.3 || >=26.13.1`
 
 ## 开发
