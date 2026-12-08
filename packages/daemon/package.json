@@ -22,13 +22,11 @@
     "./src/*": "./src/*"
   },
   "files": [
-    "lib/index.js",
-    "lib/index.js.map",
-    "lib/index.d.ts",
-    "lib/index.d.ts.map",
+    "lib",
     "cordis.patch.yml",
     "locale/*.json",
-    "src"
+    "src",
+    "NOTICE"
   ],
   "dsh": {
     "manifestVersion": 1,
@@ -52,5 +50,15 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "node -e \"require('node:fs').rmSync('lib', { recursive: true, force: true })\"",
     "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@chainsafe/libp2p-yamux": "8.0.1",
+    "@libp2p/crypto": "5.2.0",
+    "@libp2p/interface": "3.4.0",
+    "@libp2p/noise": "17.0.8",
+    "@libp2p/peer-id": "6.0.18",
+    "@libp2p/websockets": "10.1.26",
+    "@multiformats/multiaddr": "13.0.3",
+    "libp2p": "3.5.2"
   }
 }
