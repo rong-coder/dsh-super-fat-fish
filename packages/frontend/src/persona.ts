@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Device } from 'dsh-super-fat-fish-daemon/types'
 
 export class RequestError extends Error {
@@ -68,7 +69,7 @@ export class Persona {
       if (previous.draft !== draft) throw new RequestError(409, 'This request already has a different message.')
       return previous.result
     }
-    const key = 'persona-' + requestId
+    const key = 'persona-' + createHash('sha256').update(requestId).digest('hex')
     const result = (async () => {
       const existing = await this.device.readState(key)
       if (existing !== undefined && existing !== draft) throw new RequestError(409, 'This request already has a different message.')

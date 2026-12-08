@@ -15,7 +15,7 @@ export async function* readResponses(
         const next = await reader.next();
         if (next.done) throw new Error("Missing terminal response.");
         frame = next.value;
-        if (frame.id !== requestId && frame.type !== "error")
+        if (frame.id !== requestId && (frame.id !== undefined || frame.type !== "error"))
           throw new Error("Invalid response ID.");
         if (frame.generation !== undefined && frame.generation !== generation)
           throw new Error("Stale response.");

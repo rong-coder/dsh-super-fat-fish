@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { centralAddress, DeviceClient, parseInvitation, RpcError } from './connection.js'
-import type { CentralAddress } from './connection.js'
+import type { CentralAddress, Invitation } from './connection.js'
 import type { Device, DeviceHandler, DeviceStatus } from './service.js'
 import { identity } from './identity.js'
 import { id, object } from './protocol.js'
@@ -21,6 +22,7 @@ export class DeviceService implements Device {
   private heartbeat: NodeJS.Timeout | undefined
   private pending: Promise<unknown> | undefined
   private error: string | undefined
+  private readonly listeners = new Set<() => void>()
 
   constructor(readonly dataDirectory: string, private readonly invitationFile?: string) {}
 
@@ -32,6 +34,15 @@ export class DeviceService implements Device {
       label: this.binding?.label,
       error: this.error,
     }
+  }
+
+  connectionGeneration(): string | undefined {
+    return this.client?.current?.generation
+  }
+
+  onConnect(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   start(): void {
@@ -46,7 +57,7 @@ export class DeviceService implements Device {
         await this.connect(this.binding)
       } else if (this.invitationFile) {
         const invitation = await readFile(this.invitationFile, 'utf8')
-        await this.pairWith(invitation)
+        await this.pairWith(parseInvitation(invitation))
       }
     }).catch(() => {})
     this.heartbeat = setInterval(() => {
@@ -70,7 +81,8 @@ export class DeviceService implements Device {
   async pair(invitation: string): Promise<DeviceStatus> {
     await this.pending?.catch(() => {})
     if (this.client?.current) throw new Error('This profile already has a connected device.')
-    await this.run(() => this.pairWith(invitation))
+    const parsed = parseInvitation(invitation)
+    await this.run(() => this.pairWith(parsed))
     return this.getStatus()
   }
 
@@ -116,6 +128,7 @@ export class DeviceService implements Device {
   private async run(action: () => Promise<void>): Promise<void> {
     this.lifetime.signal.throwIfAborted()
     if (this.pending) throw new Error('Device is already connecting.')
+    const previous = this.connectionGeneration()
     const task = action()
     this.pending = task
     try {
@@ -128,18 +141,21 @@ export class DeviceService implements Device {
       throw error
     } finally {
       this.pending = undefined
+      const current = this.connectionGeneration()
+      if (current && current !== previous) {
+        for (const listener of this.listeners) listener()
+      }
     }
   }
 
-  private async pairWith(input: string): Promise<void> {
-    const invitation = parseInvitation(input)
+  private async pairWith(invitation: Invitation): Promise<void> {
     const { url, peerId, label, token } = invitation
     const address = { url, peerId }
     if (this.binding && (this.binding.url !== url || this.binding.peerId !== peerId)) {
       throw new Error('This DSH profile is already bound to another central endpoint.')
     }
     const remember = async (nodeId: string) => {
-      const binding = { ...address, nodeId, label: label ?? this.binding?.label }
+      const binding = { ...address, nodeId, label: label ?? this.binding?.label ?? hostname() }
       await saveJson(join(this.dataDirectory, 'device.json'), binding)
       this.binding = binding
     }

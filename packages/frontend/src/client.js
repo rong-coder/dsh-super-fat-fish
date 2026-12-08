@@ -221,6 +221,7 @@ window.__ModuleLoader__.load({
           limited && device.state === 'online' && h('p', { className: 'sff-notice' },
             t('Central session details are unavailable. New messages and live replies are still available.',
               '中央会话详情暂不可用，仍可发送新消息并接收实时回复。')),
+          h(DeviceTools),
           h('div', { ref: view, className: 'sff-transcript', role: 'log', 'aria-label': t('Conversation', '对话') },
             ...history.map(row => {
               const text = historyText(row)
@@ -263,6 +264,70 @@ window.__ModuleLoader__.load({
             h('button', { type: 'submit', disabled: sending || (!pending && !draft.trim()) },
               sending ? t('Sending…', '发送中…') : pending ? t('Retry send', '重试发送') : t('Send', '发送')),
           ),
+        )
+      }
+
+      function DeviceTools() {
+        const [status, setStatus] = useState()
+        const [enabled, setEnabled] = useState(false)
+        const [workspace, setWorkspace] = useState('')
+        const [saving, setSaving] = useState(false)
+        const [error, setError] = useState('')
+        const edited = useRef(false)
+        useEffect(() => {
+          const controller = new AbortController()
+          const refresh = () => {
+            void call({ action: 'tools.status' }, controller.signal).then(result => {
+              setStatus(result)
+              if (!edited.current) {
+                setEnabled(result.selected)
+                setWorkspace(result.workspaceId ?? '')
+              }
+            }, () => {})
+          }
+          refresh()
+          const timer = setInterval(refresh, 3000)
+          return () => { controller.abort(); clearInterval(timer) }
+        }, [])
+        if (!status) return null
+        async function save(event) {
+          event.preventDefault()
+          setSaving(true)
+          setError('')
+          try {
+            const result = await call({ action: 'tools.configure', workspaceId: enabled ? workspace : null })
+            setStatus(result)
+            edited.current = false
+          } catch (err) { setError(err.message) }
+          finally { setSaving(false) }
+        }
+        return h('details', { className: 'sff-tools' },
+          h('summary', null, t('Device tools', '设备工具')),
+          h('form', { onSubmit: save },
+            h('label', null, h('input', { type: 'checkbox', checked: enabled, onChange: event => {
+              edited.current = true
+              setEnabled(event.target.checked)
+            } }), ' ', t('Share read_note', '共享 read_note')),
+            h('label', null, t('Workspace', '工作区'), ' ', h('select', {
+              value: workspace, disabled: !enabled, onChange: event => {
+                edited.current = true
+                setWorkspace(event.target.value)
+              },
+            },
+            h('option', { value: '' }, status.selected && !status.workspaceId
+              ? t('Configured in profile', '由配置文件指定') : t('Choose a workspace', '选择工作区')),
+            ...status.candidates.map(candidate => h('option', { value: candidate.id, key: candidate.id },
+              candidate.title + ' · ' + candidate.path)))),
+            h('button', { type: 'submit', disabled: saving || (enabled && !workspace) }, t('Save tools', '保存工具')),
+          ),
+          h('p', { role: 'status' }, status.confirmed
+            ? t(`Central confirmed ${status.confirmed.count} tool(s)`, `中央已确认 ${status.confirmed.count} 个工具`)
+            : status.error ?? ({
+              offline: t('Device offline', '设备离线'), pending: t('Waiting for central confirmation', '等待中央确认'),
+              failed: t('Central synchronization failed', '中央同步失败'),
+            })[status.sync]),
+          status.confirmed && h('code', { title: status.confirmed.revision }, status.confirmed.revision.slice(0, 12)),
+          error && h('p', { role: 'alert', className: 'sff-error' }, error),
         )
       }
 
@@ -380,6 +445,10 @@ const styles = `
 .sff-approval button + button { margin-left:8px; }
 .sff-compose { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; flex-shrink:0; align-items:end; }
 .sff-compose button { min-height:44px; }
+.sff-tools summary { cursor:pointer; }
+.sff-tools form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:8px; }
+.sff-tools select { max-width:min(400px,60vw); color:inherit; background:Canvas; font:inherit; }
+.sff-tools p { margin:6px 0; font-size:.85rem; }
 .sff-notice,.sff-error { padding:8px 10px; margin:0; border:1px solid var(--sff-line); border-radius:8px; font-size:.88rem; }
 .sff-error { border-color:#bc665b; }
 `

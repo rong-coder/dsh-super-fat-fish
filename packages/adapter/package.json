@@ -22,10 +22,7 @@
     "./src/*": "./src/*"
   },
   "files": [
-    "lib/index.js",
-    "lib/index.js.map",
-    "lib/index.d.ts",
-    "lib/index.d.ts.map",
+    "lib",
     "cordis.patch.yml",
     "locale/*.json",
     "src"
@@ -45,6 +42,10 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
+    "dsh-super-fat-fish-daemon": "0.1.0",
     "typescript": "^7.0.2"
   },
   "scripts": {

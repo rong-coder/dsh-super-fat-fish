@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+
+const draftKey = id => 'persona-' + createHash('sha256').update(id).digest('hex')
 import { test } from 'node:test'
 import { createHandler } from '../packages/frontend/lib/index.js'
 import { decodeEvents } from '../packages/frontend/lib/persona.js'
@@ -11,7 +14,7 @@ function fixture() {
     async request(operation, params, requestId) {
       operations.push({ operation, params, requestId })
       if (operation === 'persona.turn.start') {
-        assert.equal(typeof stored.get('persona-' + requestId), 'string')
+        assert.equal(typeof stored.get(draftKey(requestId)), 'string')
         if (operations.filter(item => item.operation === operation).length === 1) throw new Error('Connection dropped')
         return { turnId: 'turn-1', status: 'queued' }
       }
@@ -40,7 +43,7 @@ test('retries an unacknowledged Persona message using the persisted request ID a
   const { call, operations, stored } = fixture()
   const message = { action: 'send', requestId: 'retry-1', sessionId: 'main', text: 'hello' }
   assert.equal((await call(message)).status, 502)
-  assert.ok(stored.has('persona-retry-1'))
+  assert.ok(stored.has(draftKey('retry-1')))
   assert.equal((await call({ ...message, text: 'changed' })).status, 409)
   assert.deepEqual(await (await call(message)).json(), { turnId: 'turn-1', status: 'queued' })
   assert.deepEqual(operations, Array(2).fill({

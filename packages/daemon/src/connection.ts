@@ -32,32 +32,41 @@ export class RpcError extends Error {
   }
 }
 
+export class InvitationError extends Error {
+  override name = 'InvitationError'
+}
+
 export function centralAddress(value: Record<string, unknown>): CentralAddress {
   if (typeof value.url !== 'string' || typeof value.peerId !== 'string') {
-    throw new Error('The invitation must include a WSS URL and central peer ID.')
+    throw new InvitationError('The invitation must include a WSS URL and central peer ID.')
   }
-  const url = new URL(value.url)
+  let url: URL
+  try {
+    url = new URL(value.url)
+    peerIdFromString(value.peerId)
+  } catch {
+    throw new InvitationError('The invitation has an invalid URL or central peer ID.')
+  }
   if (url.protocol !== 'wss:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('Use a WSS URL with no credentials, path, query or fragment.')
+    throw new InvitationError('Use a WSS URL with no credentials, path, query or fragment.')
   }
-  peerIdFromString(value.peerId)
   return { url: url.href, peerId: value.peerId }
 }
 
 export function parseInvitation(input: string): Invitation {
-  if (typeof input !== 'string' || input.length > 16_384) throw new Error('Invalid invitation.')
+  if (typeof input !== 'string' || input.length > 16_384) throw new InvitationError('Invalid invitation.')
   let value: Record<string, unknown>
   try {
     value = object(JSON.parse(input))
   } catch {
-    throw new Error('Paste the JSON invitation issued by your central administrator.')
+    throw new InvitationError('Paste the JSON invitation issued by your central administrator.')
   }
   const address = centralAddress(value)
   if (typeof value.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.token) ||
       typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt)) {
-    throw new Error('The invitation must include a valid one-time token and expiry.')
+    throw new InvitationError('The invitation must include a valid one-time token and expiry.')
   }
-  if (value.expiresAt <= Date.now()) throw new Error('The invitation has expired.')
+  if (value.expiresAt <= Date.now()) throw new InvitationError('The invitation has expired.')
   const label = typeof value.label === 'string' ? value.label.trim().slice(0, 128) : undefined
   return { ...address, token: value.token, expiresAt: value.expiresAt, label }
 }

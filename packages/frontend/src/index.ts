@@ -24,9 +24,12 @@ function json(value: unknown, status = 200): Response {
   return Response.json(value ?? null, { status, headers })
 }
 
-export function createHandler(device: Device, actions?: {
-  get(action: string): ((input: Record<string, unknown>) => Promise<unknown>) | undefined
-}): (request: Request) => Promise<Response> {
+interface ToolControls {
+  status(): Promise<unknown>
+  configure(workspaceId: unknown): Promise<unknown>
+}
+
+export function createHandler(device: Device, tools?: () => ToolControls | undefined): (request: Request) => Promise<Response> {
   const persona = new Persona(device)
   return async request => {
     try {
@@ -43,15 +46,23 @@ export function createHandler(device: Device, actions?: {
         try {
           return json(await device.pair(input.invitation))
         } catch (error) {
-          if (error instanceof TypeError || error instanceof SyntaxError) {
-            throw new RequestError(400, 'Invalid pairing invitation.')
+          if (error instanceof Error && error.name === 'InvitationError') {
+            throw new RequestError(400, error.message)
           }
           const message = device.getStatus().error ?? (error instanceof Error ? error.message : 'Pairing failed.')
           throw new RequestError(409, message)
         }
       }
-      const action = typeof input.action === 'string' && actions?.get(input.action)
-      if (action) return json(await action(input))
+      if (input.action === 'tools.status' || input.action === 'tools.configure') {
+        const adapter = tools?.()
+        if (!adapter) throw new RequestError(404, 'The device tool adapter is not installed.')
+        if (input.action === 'tools.status') return json(await adapter.status())
+        try {
+          return json(await adapter.configure(input.workspaceId))
+        } catch (error) {
+          throw new RequestError(409, error instanceof Error ? error.message : 'Could not configure the device tool.')
+        }
+      }
       if (device.getStatus().state !== 'online') throw new RequestError(503, 'Device is offline.')
       const result = await persona.call(input, request.signal)
       if (input.action !== 'events') return json(result)
@@ -93,5 +104,8 @@ function streamEvents(iterator: AsyncGenerator<Record<string, unknown>>): Respon
 export function apply(ctx: Context): void {
   const connection = ctx.get('connection') as Connection
   const device = ctx.get('superFatFishDevice') as Device
-  connection.fetch.register({ path: API_PATH, methods: ['POST'], requestBody: 'buffered', fetch: createHandler(device) })
+  connection.fetch.register({
+    path: API_PATH, methods: ['POST'], requestBody: 'buffered',
+    fetch: createHandler(device, () => ctx.get('superFatFishTools') as ToolControls | undefined),
+  })
 }

@@ -14,7 +14,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "node scripts/smoke.mjs && node --test scripts/*.test.mjs",
+    "test": "node scripts/smoke.mjs && node --test --test-isolation=none scripts/*.test.mjs",
     "clean": "npm run clean --workspaces --if-present"
   },
   "devDependencies": {

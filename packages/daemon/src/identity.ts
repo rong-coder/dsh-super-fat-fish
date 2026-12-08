@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   generateKeyPair,
@@ -15,15 +16,20 @@ export async function identity(path: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     const key = await generateKeyPair("Ed25519");
+    const temporary = `${path}.${randomUUID()}.tmp`;
     try {
-      await writeFile(path, privateKeyToProtobuf(key), {
+      await writeFile(temporary, privateKeyToProtobuf(key), {
         mode: 0o600,
         flag: "wx",
+        flush: true,
       });
+      await link(temporary, path);
       return key;
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
       return identity(path);
+    } finally {
+      await rm(temporary, { force: true });
     }
   }
 }

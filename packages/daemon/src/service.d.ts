@@ -14,6 +14,8 @@ export type DeviceHandler = (
 export interface Device {
   readonly dataDirectory: string
   getStatus(): DeviceStatus
+  connectionGeneration(): string | undefined
+  onConnect(listener: () => void): () => void
   pair(invitation: string): Promise<DeviceStatus>
   attachHandler(handler: DeviceHandler): () => void
   requestFrames(operation: string, params: unknown, requestId?: string, signal?: AbortSignal):
